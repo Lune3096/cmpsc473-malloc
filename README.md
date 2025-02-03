@@ -42,8 +42,6 @@ These semantics match the the semantics of the corresponding libc `malloc`, `rea
 
 ## Heap consistency checker
 
-**IMPORTANT: The heap consistency checker will be graded to motivate you to write a good checker, but the main purpose is to help you debug.**
-
 Dynamic memory allocators are notoriously tricky beasts to program correctly and efficiently. They are difficult to program correctly because they involve a lot of untyped pointer manipulation and low-level manipulation of bits and bytes. You will find it very helpful to write a heap checker `mm_checkheap` that scans the heap and checks it for consistency. The heap checker will check for *invariants* which should always be true.
 
 Some examples of what a heap checker might check are:
