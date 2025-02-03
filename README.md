@@ -112,10 +112,6 @@ Otherwise, your grade will be calculated as follows:
 
 - [100 pts] Final submission: This part of the assignment is graded similarly to Checkpoint 2, except that the grading curve has not been significantly reduced as is the case with Checkpoint 2. With the recommended design and optimizations, you should be able to get approximately 85-90 pts, and if your design performs better, it is possible to get 100 points. This is meant as a challenge for students who want to enhance their designs and experiment with inventing their own data structures and malloc designs.
 
-- [50 pts] Heap checker demo and code comments: As part of the final submission, we will be reviewing your heap checker code as well as comments throughout your code. The week following the final due date, you will need to stop by TA office hours at your scheduled time to give a short 9 minute demo to explain your heap checker code, demonstrate that it works, and summarize your design and code. Your heap checker will be graded based on correctness, completeness, and comments. All comments (design, code, heap checker) should be understandable to a TA. The demo will show correctness. Your explanation of the heap checker and your malloc design will determine the degree to which your checker is checking invariants. See the next section for details on logistics for signing up for the demo and the grading rubric.
-
-IMPORTANT: When testing your code, your computer must be plugged in and under high performance settings. If the testing ran the calibration in battery or power-saving mode, then remove the throughputs.txt file and restart the testing once you're plugged in and disabled power saving features. Otherwise, the performance portion of your score may be significantly skewed.
-
 To test your code, first compile/build your code by running: `make`. You need to do this every time you change your code for the tests to utilize your latest changes.
 
 To run all the tests *after* building your code, run: `make test`.
