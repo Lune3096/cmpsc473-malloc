@@ -1,11 +1,9 @@
 /*
  * mm.c
  *
- * Name: [FILL IN]
+ * Name: [Kevin Truong]
  *
- * NOTE TO STUDENTS: Replace this header comment with your own header
- * comment that gives a high level description of your solution.
- * Also, read the README carefully and in its entirety before beginning.
+ * Initial implementation of a dynamic memory allocator. Utilizes implicit list approach as recommended for part 1 submission
  *
  */
 #include <assert.h>
@@ -53,6 +51,8 @@
 static char* heap_pointer; // Pointer to beginning of heap
 static uint64_t word_size = 8; // Word Size
 
+// End Variables
+
 // Helper Functions
 
 // Creates special block for header/footer
@@ -64,6 +64,8 @@ static uint64_t create_special_block(int size, int alloc) {
 static void set(char* pointer, size_t data) {
     *(size_t *) pointer = data;
 }
+
+// End Helper Functions
 
 // rounds up to the nearest multiple of ALIGNMENT
 static size_t align(size_t x)
@@ -97,7 +99,25 @@ bool mm_init(void)
  */
 void* malloc(size_t size)
 {
-    // IMPLEMENT THIS
+    size_t aligned_size; // Size after any alignment occurs
+
+    // If size to malloc is 0, no malloc occurs so NULL immediately returned
+    if (size == 0) {
+        return NULL;
+    }
+
+    // If size of malloc is greater than 16, calls alignment function to align it
+    if (size > ALIGNMENT) {
+        aligned_size = align(size);
+
+    // Else sets it to 16, smallest subdivision of alignment
+    } else {
+        aligned_size = ALIGNMENT;
+    }
+
+
+
+    
     return NULL;
 }
 
