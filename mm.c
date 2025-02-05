@@ -49,6 +49,22 @@
 
 #define ALIGNMENT 16
 
+// Variables
+static char* heap_pointer; // Pointer to beginning of heap
+static uint64_t word_size = 8; // Word Size
+
+// Helper Functions
+
+// Creates special block for header/footer
+static uint64_t create_special_block(int size, int alloc) {
+    return (uint64_t) (size | alloc);
+}
+
+// Sets the data in a block
+static void set(char* pointer, size_t data) {
+    *(size_t *) pointer = data;
+}
+
 // rounds up to the nearest multiple of ALIGNMENT
 static size_t align(size_t x)
 {
@@ -60,7 +76,19 @@ static size_t align(size_t x)
  */
 bool mm_init(void)
 {
-    // IMPLEMENT THIS
+    // Initializes heap with enough space for alignment buffer, prologue, and epilogue
+    heap_pointer = mm_sbrk(4 * word_size);
+    
+    // If mm_sbrk fails, heap was not initialized so return false
+    if (heap_pointer == (void *) -1) {
+        return false;
+    }
+
+    set(heap_pointer, 0); // Sets the alignment block
+    set(heap_pointer + word_size, create_special_block(0, 1)); // Sets the header of the prologue
+    set(heap_pointer + (2 * word_size), create_special_block(0, 1)); // Sets the footer of the prologue
+    set(heap_pointer + (3 * word_size), create_special_block(0, 1)); // Sets the header of the epilogue
+
     return true;
 }
 
