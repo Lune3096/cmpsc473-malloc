@@ -75,6 +75,10 @@ static uint64_t get_size(char* pointer) {
     return ((uint64_t) get(pointer) & (~0x7));
 }
 
+static uint64_t get_alloc(char*pointer) {
+    return (get(pointer) & 0x1);
+}
+
 // Gets the address of the header of a free block
 static void* get_header(char* pointer) {
     return ((char*) pointer - 8);
@@ -89,6 +93,7 @@ static void* get_footer(char* pointer) {
 static void* get_next_block(char* pointer) {
     return ((char*) pointer + get_size(get_header(pointer)) + ALIGNMENT);
 }
+
 // Extends the heap by a certain number of bytes
 static void* extend_heap(size_t size) {
     char* start_extended_pointer;
@@ -108,9 +113,30 @@ static void* extend_heap(size_t size) {
     // creates the header and footer of new free block. Also sets new epilogue header
     set(get_header(start_extended_pointer), create_special_block(size, 0));
     set(get_footer(start_extended_pointer), create_special_block(size, 0));
-    set(get_footer(start_extended_pointer) + 8, create_special_block(0, 1));
+    set(get_header(get_next_block(start_extended_pointer)), create_special_block(0, 1));
 
     return start_extended_pointer;
+}
+
+// Finds the next free block that fits the requested size
+static void* find_free_block(size_t size) {
+    char* temp_pointer = heap_pointer + 24;
+
+    // While not at the end of the heap
+    while (temp_pointer != mm_heap_hi) {
+        // If the size of the block is greater than requested size and it is not allocated, return pointer
+        if ((get_size(temp_pointer) > size) && (get_alloc(temp_pointer) == 0)) {
+            return temp_pointer;
+        }
+    }
+
+    return NULL;
+}
+
+// Places the footer and header for a block
+static void place_block(char* block_pointer, size_t size) {
+    set(get_header(block_pointer), create_special_block(size, 1));
+    set(get_footer(block_pointer), create_special_block(size, 1));
 }
 
 // End Helper Functions
@@ -148,7 +174,7 @@ bool mm_init(void)
 void* malloc(size_t size)
 {
     size_t aligned_size; // Size after any alignment adjustments
-    char* extended_pointer; // Start of the next extended block
+    char* block_pointer; // Start of the next extended block
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
     if (size == 0) {
@@ -164,13 +190,23 @@ void* malloc(size_t size)
         aligned_size = ALIGNMENT;
     }
 
-    // If extending the heap failed
-    if ((extended_pointer = extend_heap(aligned_size)) == NULL) {
-        return NULL;
-
+    // If free block is found, place header and footer and return address
+    if (block_pointer = find_free_block(size) != NULL) {
+        place_block(block_pointer, size);
+        return block_pointer;
     }
 
-    return extended_pointer;
+    // If no free block is found, attempts to extend the heap, returns null of extension fails
+    if (block_pointer = extend_heap(size) == NULL) {
+        return NULL;
+
+    // Else places the header and footer and return address
+    } else {
+        block_pointer = find_free_block(size);
+        place_block(block_pointer, size);
+    }
+
+    return block_pointer;
 }
 
 /*
