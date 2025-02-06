@@ -82,23 +82,28 @@ static void* get_header(char* pointer) {
 
 // Gets the address of the footer of a free block
 static void* get_footer(char* pointer) {
-    return ((char*) get_header(pointer) + get_size(get_header(pointer)) - 8);
+    return ((char*) pointer + get_size(get_header(pointer)));
 }
 
+// Gets the address of the next block
+static void* get_next_block(char* pointer) {
+    return ((char*) pointer + get_size(get_header(pointer)) + ALIGNMENT);
+}
 // Extends the heap by a certain number of bytes
 static void* extend_heap(size_t size) {
     char* start_extended_pointer;
+    size_t new_size = size;
     
     // If size is not a multiple of 16, make it one and add 16 for header/footers
     if (size % 16 != 0) {
-        size += 16 - (size % 16) + ALIGNMENT;
+        new_size += 16 - (size % 16) + ALIGNMENT;
 
     } else {
-        size += ALIGNMENT;
+        new_size += ALIGNMENT;
     }
 
     // Extends heap
-    start_extended_pointer = mm_sbrk(size);
+    start_extended_pointer = mm_sbrk(new_size);
 
     // creates the header and footer of new free block. Also sets new epilogue header
     set(get_header(start_extended_pointer), create_special_block(size, 0));
@@ -107,6 +112,7 @@ static void* extend_heap(size_t size) {
 
     return start_extended_pointer;
 }
+
 // End Helper Functions
 
 // rounds up to the nearest multiple of ALIGNMENT
