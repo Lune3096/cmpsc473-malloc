@@ -48,8 +48,8 @@
 #define ALIGNMENT 16
 
 // Variables
-static char* heap_pointer; // Pointer to beginning of heap
-static uint64_t word_size = 8; // Word Size
+char* heap_pointer; // Pointer to beginning of heap
+uint64_t word_size = 8; // Word Size
 
 // End Variables
 
@@ -62,7 +62,7 @@ static uint64_t create_special_block(int size, int alloc) {
 
 // Sets the data in a block
 static void set(char* pointer, size_t data) {
-    *(size_t *) pointer = data;
+    (*(size_t *) pointer) = data;
 }
 
 // End Helper Functions
@@ -99,7 +99,7 @@ bool mm_init(void)
  */
 void* malloc(size_t size)
 {
-    size_t aligned_size; // Size after any alignment occurs
+    size_t aligned_size; // Size after any alignment adjustments
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
     if (size == 0) {
@@ -114,9 +114,6 @@ void* malloc(size_t size)
     } else {
         aligned_size = ALIGNMENT;
     }
-
-
-
     
     return NULL;
 }
