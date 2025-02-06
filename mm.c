@@ -123,10 +123,13 @@ static void* find_free_block(size_t size) {
     char* temp_pointer = heap_pointer + 24;
 
     // While not at the end of the heap
-    while (temp_pointer != mm_heap_hi) {
+    while (temp_pointer != mm_heap_hi() + 1) {
         // If the size of the block is greater than requested size and it is not allocated, return pointer
         if ((get_size(temp_pointer) > size) && (get_alloc(temp_pointer) == 0)) {
             return temp_pointer;
+
+        } else {
+            temp_pointer += get_size(get_header(temp_pointer)) + 8;
         }
     }
 
@@ -191,19 +194,19 @@ void* malloc(size_t size)
     }
 
     // If free block is found, place header and footer and return address
-    if (block_pointer = find_free_block(size) != NULL) {
-        place_block(block_pointer, size);
+    if ((block_pointer = find_free_block(aligned_size)) != NULL) {
+        place_block(block_pointer, aligned_size);
         return block_pointer;
     }
 
     // If no free block is found, attempts to extend the heap, returns null of extension fails
-    if (block_pointer = extend_heap(size) == NULL) {
+    if ((block_pointer = extend_heap(aligned_size)) == NULL) {
         return NULL;
 
     // Else places the header and footer and return address
     } else {
-        block_pointer = find_free_block(size);
-        place_block(block_pointer, size);
+        block_pointer = find_free_block(aligned_size);
+        place_block(block_pointer, aligned_size);
     }
 
     return block_pointer;
@@ -214,8 +217,16 @@ void* malloc(size_t size)
  */
 void free(void* ptr)
 {
-    // IMPLEMENT THIS
-    return;
+    // If ptr is null, return and nothing occurs
+    if (ptr == NULL) {
+        return;
+
+    // Else sets the header and footer alloc to 0
+    } else {
+        size_t size = get_size(get_header(ptr));
+        set(get_header(ptr), create_special_block(size, 0));
+        set(get_footer(ptr), create_special_block(size, 0));
+    }
 }
 
 /*
