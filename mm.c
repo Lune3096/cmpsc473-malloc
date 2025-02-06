@@ -99,7 +99,7 @@ bool mm_init(void)
  */
 void* malloc(size_t size)
 {
-    size_t aligned_size; // Size after any alignment adjustments
+    /*size_t aligned_size; // Size after any alignment adjustments
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
     if (size == 0) {
@@ -114,7 +114,7 @@ void* malloc(size_t size)
     } else {
         aligned_size = ALIGNMENT;
     }
-    
+    */
     return NULL;
 }
 
