@@ -60,11 +60,53 @@ static uint64_t create_special_block(int size, int alloc) {
     return (uint64_t) (size | alloc);
 }
 
-// Sets the data in a block
+// Sets the data in an 8 byte chunk
 static void set(char* pointer, size_t data) {
     (*(size_t *) pointer) = data;
 }
 
+// Gets the data in an 8 byte chunk
+static size_t get(char*pointer) {
+    return *(size_t*) pointer;
+}
+
+// Gets the size of a free block from header
+static uint64_t get_size(char* pointer) {
+    return ((uint64_t) get(pointer) & (~0x7));
+}
+
+// Gets the address of the header of a free block
+static void* get_header(char* pointer) {
+    return ((char*) pointer - 8);
+}
+
+// Gets the address of the footer of a free block
+static void* get_footer(char* pointer) {
+    return ((char*) get_header(pointer) + get_size(get_header(pointer)) - 8);
+}
+
+// Extends the heap by a certain number of bytes
+static void* extend_heap(size_t size) {
+    char* start_extended_pointer;
+    
+    // If size is not a multiple of 16, make it one and add 16 for header/footers
+    if (size % 16 != 0) {
+        size += 16 - (size % 16) + ALIGNMENT;
+
+    } else {
+        size += ALIGNMENT;
+    }
+
+    // Extends heap
+    start_extended_pointer = mm_sbrk(size);
+
+    // creates the header and footer of new free block. Also sets new epilogue header
+    set(get_header(start_extended_pointer), create_special_block(size, 0));
+    set(get_footer(start_extended_pointer), create_special_block(size, 0));
+    set(get_footer(start_extended_pointer) + 8, create_special_block(0, 1));
+
+    return start_extended_pointer;
+}
 // End Helper Functions
 
 // rounds up to the nearest multiple of ALIGNMENT
@@ -99,7 +141,8 @@ bool mm_init(void)
  */
 void* malloc(size_t size)
 {
-    /*size_t aligned_size; // Size after any alignment adjustments
+    size_t aligned_size; // Size after any alignment adjustments
+    char* extended_pointer; // Start of the next extended block
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
     if (size == 0) {
@@ -114,8 +157,14 @@ void* malloc(size_t size)
     } else {
         aligned_size = ALIGNMENT;
     }
-    */
-    return NULL;
+
+    // If extending the heap failed
+    if ((extended_pointer = extend_heap(aligned_size)) == NULL) {
+        return NULL;
+
+    }
+
+    return extended_pointer;
 }
 
 /*
