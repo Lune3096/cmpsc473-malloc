@@ -138,6 +138,37 @@ static void* extend_heap(size_t size) {
     return start_extended_pointer;
 }
 
+// Finds the first free block that fits the size requested
+// Param size: size of the block not including header/footer data
+// Return: pointer to free block
+static void* find_first_fit(size_t size) {
+    // If true, heap guaranteed has no free blocks
+    if ((heap_pointer + 31) == mm_heap_hi()) {
+        return NULL;
+    }
+
+    char* free_pointer = heap_pointer + 32; // Always points to the first block of non prologue/header data
+
+    // While the header is not the header of the epilogue
+    while (get_header(free_pointer) != (mm_heap_hi() - 7)) {
+        if ((get_size(get_header(free_pointer)) >= size) && (get_alloc(get_header(free_pointer)) != 1)) {
+            return free_pointer;
+        }
+
+        free_pointer += (get_size(get_header(free_pointer)) + ALIGNMENT);
+    }
+
+    return NULL;
+}
+
+// Places the footer and header for a block of size bytes
+// Param pointer: pointer to where the data portion should be placed
+// Param size: size of the data portion of block in bytes
+static void place_block(void* pointer, size_t size) {
+    set(get_header(pointer), create_special_block(size, 1));
+    set(get_footer(pointer), create_special_block(size, 1));
+}
+
 
 // End Helper Functions
 
@@ -173,7 +204,7 @@ bool mm_init(void)
  */
 void* malloc(size_t size)
 {
-    //size_t aligned_size; // Size after any alignment adjustments
+    size_t aligned_size; // Size after any alignment adjustments
     char* block_pointer; // Start of the next extended block
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
@@ -182,16 +213,29 @@ void* malloc(size_t size)
     }
 
     // If size of malloc is greater than 16 bytes, calls alignment function to align it
-    /*if (size > ALIGNMENT) {
+    if (size > ALIGNMENT) {
         aligned_size = align(size);
 
     // Else sets it to 16, smallest subdivision of alignment
     } else {
         aligned_size = ALIGNMENT;
-    }*/
+    }
 
-    block_pointer = extend_heap(size);
+    // If there is a free block that fits the requested size, place it and return a pointer to it
+    if ((block_pointer = find_first_fit(aligned_size)) != NULL) {
+        place_block(block_pointer, aligned_size);
+        return block_pointer;
+    }
 
+    // If heap extension fails, return NULL
+    if ((block_pointer = extend_heap(aligned_size)) == NULL) {
+        return NULL;
+        
+    } else {
+        block_pointer = find_first_fit(aligned_size);
+        place_block(block_pointer, aligned_size);
+    }
+    
     return block_pointer;
 }
 
