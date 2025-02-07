@@ -56,45 +56,65 @@ uint64_t word_size = 8; // Word Size
 // Helper Functions
 
 // Creates special block for header/footer
+// Param size: size of block for header
+// Param alloc: non-size data for header
+// Return: 8 byte chunk containing size and alloc data
 static uint64_t create_special_block(int size, int alloc) {
     return (uint64_t) (size | alloc);
 }
 
 // Sets the data in an 8 byte chunk
+// Param pointer: pointer to start of 8 byte chunk
+// Param data: data to assign to 8 byte chunk
 static void set(char* pointer, size_t data) {
     (*(size_t *) pointer) = data;
 }
 
 // Gets the data in an 8 byte chunk
+// Param pointer: pointer to start of 8 byte chunk
+// Return: The data in the 8 byte chunk
 static size_t get(char*pointer) {
     return *(size_t*) pointer;
 }
 
 // Gets the size of a free block from header
+// Param pointer: pointer to header
+// Return: Size of block
 static uint64_t get_size(char* pointer) {
     return ((uint64_t) get(pointer) & (~0x7));
 }
 
-static uint64_t get_alloc(char*pointer) {
+// Gets the alloc data of the header
+// Param pointer: pointer to header
+// Return: alloc data
+static uint64_t get_alloc(char* pointer) {
     return (get(pointer) & 0x1);
 }
 
 // Gets the address of the header of a free block
+// Param pointer: pointer to start of block
+// Return: pointer to start of block's header
 static void* get_header(char* pointer) {
     return ((char*) pointer - 8);
 }
 
 // Gets the address of the footer of a free block
+// Param pointer: pointer to start of block
+// Return: pointer to start of block's footer
 static void* get_footer(char* pointer) {
     return ((char*) pointer + get_size(get_header(pointer)));
 }
 
 // Gets the address of the next block
+// Param pointer: points to start of block
+// Return: pointer to start of the next block's data
 static void* get_next_block(char* pointer) {
     return ((char*) pointer + get_size(get_header(pointer)) + ALIGNMENT);
 }
 
 // Extends the heap by a certain number of bytes
+// Param size: size to extend heap by excluding header/footer
+// Return: start of data segment of extended heap
 static void* extend_heap(size_t size) {
     char* start_extended_pointer;
     size_t new_size = size;
@@ -118,29 +138,6 @@ static void* extend_heap(size_t size) {
     return start_extended_pointer;
 }
 
-// Finds the next free block that fits the requested size
-static void* find_free_block(size_t size) {
-    char* temp_pointer = heap_pointer + 24;
-
-    // While not at the end of the heap
-    while (temp_pointer != mm_heap_hi() + 1) {
-        // If the size of the block is greater than requested size and it is not allocated, return pointer
-        if ((get_size(temp_pointer) > size) && (get_alloc(temp_pointer) == 0)) {
-            return temp_pointer;
-
-        } else {
-            temp_pointer += get_size(get_header(temp_pointer)) + 8;
-        }
-    }
-
-    return NULL;
-}
-
-// Places the footer and header for a block
-static void place_block(char* block_pointer, size_t size) {
-    set(get_header(block_pointer), create_special_block(size, 1));
-    set(get_footer(block_pointer), create_special_block(size, 1));
-}
 
 // End Helper Functions
 
@@ -176,7 +173,7 @@ bool mm_init(void)
  */
 void* malloc(size_t size)
 {
-    size_t aligned_size; // Size after any alignment adjustments
+    //size_t aligned_size; // Size after any alignment adjustments
     char* block_pointer; // Start of the next extended block
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
@@ -184,30 +181,16 @@ void* malloc(size_t size)
         return NULL;
     }
 
-    // If size of malloc is greater than 16, calls alignment function to align it
-    if (size > ALIGNMENT) {
+    // If size of malloc is greater than 16 bytes, calls alignment function to align it
+    /*if (size > ALIGNMENT) {
         aligned_size = align(size);
 
     // Else sets it to 16, smallest subdivision of alignment
     } else {
         aligned_size = ALIGNMENT;
-    }
+    }*/
 
-    // If free block is found, place header and footer and return address
-    if ((block_pointer = find_free_block(aligned_size)) != NULL) {
-        place_block(block_pointer, aligned_size);
-        return block_pointer;
-    }
-
-    // If no free block is found, attempts to extend the heap, returns null of extension fails
-    if ((block_pointer = extend_heap(aligned_size)) == NULL) {
-        return NULL;
-
-    // Else places the header and footer and return address
-    } else {
-        block_pointer = find_free_block(aligned_size);
-        place_block(block_pointer, aligned_size);
-    }
+    block_pointer = extend_heap(size);
 
     return block_pointer;
 }
@@ -217,16 +200,6 @@ void* malloc(size_t size)
  */
 void free(void* ptr)
 {
-    // If ptr is null, return and nothing occurs
-    if (ptr == NULL) {
-        return;
-
-    // Else sets the header and footer alloc to 0
-    } else {
-        size_t size = get_size(get_header(ptr));
-        set(get_header(ptr), create_special_block(size, 0));
-        set(get_footer(ptr), create_special_block(size, 0));
-    }
 }
 
 /*
