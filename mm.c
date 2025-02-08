@@ -48,7 +48,7 @@
 #define ALIGNMENT 16
 
 // Variables
-char* heap_pointer; // Pointer to beginning of heap
+char* heap_pointer = NULL; // Pointer to beginning of heap
 uint64_t word_size = 8; // Word Size
 
 // End Variables
