@@ -230,7 +230,7 @@ void* malloc(size_t size)
     // If heap extension fails, return NULL
     if ((block_pointer = extend_heap(aligned_size)) == NULL) {
         return NULL;
-        
+
     } else {
         block_pointer = find_first_fit(aligned_size);
         place_block(block_pointer, aligned_size);
@@ -244,6 +244,15 @@ void* malloc(size_t size)
  */
 void free(void* ptr)
 {
+    // If ptr is not null
+    if (ptr != NULL) {
+        size_t block_size = get_size(get_header(ptr)); // Size of the block to be freed
+
+        // Sets the alloc of the header and footer of the freed block to 0, unallocated
+        set(get_header(ptr), create_special_block(block_size, 0));
+        set(get_footer(ptr), create_special_block(block_size, 0));
+    }
+
 }
 
 /*
@@ -251,7 +260,46 @@ void free(void* ptr)
  */
 void* realloc(void* oldptr, size_t size)
 {
-    // IMPLEMENT THIS
+    if (size == 0) {
+        free(oldptr);
+        return NULL;
+
+    } else if (oldptr == NULL) {
+        return malloc(size);
+
+    }
+
+    size_t size_old = get_size(get_header(oldptr)); // Size of the old block
+    size_t size_new = align(size); // Size of the new block
+
+    // If sizes are equal, returns old pointer
+    if (size_old == size_new) {
+        return oldptr;
+
+    // If old size is larger than new size, adjusts footer/header and creates new footer/header for new free block
+    } else if (size_old > size_new) {
+        // Sets the new header and footer
+        set(get_header(oldptr), create_special_block(size_new, 1));
+        set(get_footer(oldptr), create_special_block(size_new, 1));
+
+        // Creates new header and footer for newly freed block
+        set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+        set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+    
+    // If new size is larger than old size, 
+    } else if (size_old < size_new) {
+        char* new_pointer;
+
+        if ((new_pointer = malloc(size_new)) == NULL) {
+            return NULL;
+        }
+
+        memcpy(new_pointer, oldptr, size_old);
+        free(oldptr);
+
+        return new_pointer;
+    }
+    
     return NULL;
 }
 
