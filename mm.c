@@ -50,6 +50,7 @@
 // Variables
 char* heap_pointer = NULL; // Pointer to beginning of heap
 uint64_t word_size = 8; // Word Size
+uint64_t page_size = 4096; // Page size used for heap extension
 
 // End Variables
 
@@ -112,6 +113,13 @@ static void* get_next_block(char* pointer) {
     return ((char*) pointer + get_size(get_header(pointer)) + ALIGNMENT);
 }
 
+// Gets the address of the previous block
+// Param pointer: points to start of block
+// Return: pointer to start of the previous block's data
+static void* get_previous_block(char* pointer) {
+    return ((char*) pointer - (get_size((char*) pointer - ALIGNMENT)) + ALIGNMENT);
+}
+
 // Extends the heap by a certain number of bytes
 // Param size: size to extend heap by excluding header/footer
 // Return: start of data segment of extended heap
@@ -165,8 +173,22 @@ static void* find_first_fit(size_t size) {
 // Param pointer: pointer to where the data portion should be placed
 // Param size: size of the data portion of block in bytes
 static void place_block(void* pointer, size_t size) {
-    set(get_header(pointer), create_special_block(size, 1));
-    set(get_footer(pointer), create_special_block(size, 1));
+    size_t size_old = get_size(get_header(pointer));
+
+    // If there is enough space in divided block for a free block
+    if ((int64_t)((size_old - size) - ALIGNMENT) >= (int64_t)ALIGNMENT) {
+        set(get_header(pointer), create_special_block(size, 1));
+        set(get_footer(pointer), create_special_block(size, 1));
+
+        set(get_header(get_next_block(pointer)), create_special_block(size_old - size - ALIGNMENT, 0));
+        set(get_footer(get_next_block(pointer)), create_special_block(size_old - size - ALIGNMENT, 0));
+
+    // Else just create header/footer for placed block with old size
+    } else {
+        set(get_header(pointer), create_special_block(size_old, 1));
+        set(get_footer(pointer), create_special_block(size_old, 1));
+    }
+
 }
 
 
