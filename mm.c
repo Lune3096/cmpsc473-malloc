@@ -59,7 +59,7 @@ uint64_t word_size = 8; // Word Size
 // Param size: size of block for header
 // Param alloc: non-size data for header
 // Return: 8 byte chunk containing size and alloc data
-static uint64_t create_special_block(int size, int alloc) {
+static uint64_t create_special_block(long size, int alloc) {
     return (uint64_t) (size | alloc);
 }
 
