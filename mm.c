@@ -50,7 +50,6 @@
 // Variables
 char* heap_pointer = NULL; // Pointer to beginning of heap
 uint64_t word_size = 8; // Word Size
-uint64_t page_size = 4096; // Page size used for heap extension
 
 // End Variables
 
@@ -127,16 +126,16 @@ static void* extend_heap(size_t size) {
     char* start_extended_pointer;
     size_t new_size = size;
     
-    // If size is not a multiple of 16, make it one and add 16 for header/footers
+    // If size is not a multiple of 16, make it one
     if (size % 16 != 0) {
-        new_size += 16 - (size % 16) + ALIGNMENT;
+        new_size += 16 - (size % 16);
 
-    } else {
-        new_size += ALIGNMENT;
     }
 
-    // Extends heap
-    start_extended_pointer = mm_sbrk(new_size);
+    // Extends heap with size + ALIGNMENT
+    if ((long)(start_extended_pointer = mm_sbrk(new_size + ALIGNMENT)) == -1) {
+        return NULL;
+    }
 
     // creates the header and footer of new free block. Also sets new epilogue header
     set(get_header(start_extended_pointer), create_special_block(size, 0));
@@ -284,7 +283,6 @@ void* realloc(void* oldptr, size_t size)
 {
     if (size == 0) {
         free(oldptr);
-        return NULL;
 
     } else if (oldptr == NULL) {
         return malloc(size);
@@ -300,6 +298,8 @@ void* realloc(void* oldptr, size_t size)
 
     // If old size is larger than new size, adjusts footer/header and creates new footer/header for new free block
     } else if (size_old > size_new) {
+        // If there is room in the split block for a new free block
+        if (((uint64_t) size_old - size - ALIGNMENT) >= (uint64_t) ALIGNMENT) {
         // Sets the new header and footer
         set(get_header(oldptr), create_special_block(size_new, 1));
         set(get_footer(oldptr), create_special_block(size_new, 1));
@@ -307,6 +307,14 @@ void* realloc(void* oldptr, size_t size)
         // Creates new header and footer for newly freed block
         set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
         set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+
+        // If there is not room in the split block for a new free block
+        } else {
+            set(get_header(oldptr), create_special_block(size_old, 1));
+            set(get_footer(oldptr), create_special_block(size_old, 1));
+        }
+
+        return oldptr;
     
     // If new size is larger than old size, 
     } else if (size_old < size_new) {
