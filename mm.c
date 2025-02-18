@@ -50,6 +50,7 @@
 // Variables
 char* heap_pointer = NULL; // Pointer to beginning of heap
 uint64_t word_size = 8; // Word Size
+char* segregated_free_list[11]; // Segregated Free List, each index is a pointer to the start of a free list of varying size
 
 // End Variables
 
@@ -119,6 +120,145 @@ static char* get_previous_block(char* pointer) {
     return ((char*) (pointer) - (get_size(((char*) (pointer) - ALIGNMENT)) + ALIGNMENT));
 }
 
+// Gets the address of the predecessor free block
+// Param pointer: pointer to current free block
+//Return: address of the predecessor free block
+static char* get_pred_addr (void* pointer) {
+    // Predecessor address is stored in first 8 byte chunk of free space
+    return ((char*) (pointer));
+}
+// Gets the address of the successor free block
+// Param pointer: pointer to current free block
+// Return: address of the successor free block
+static char* get_succ_addr (void* pointer) {
+    // Successor address is stored in second 8 byte chunk of free space
+    return (char*) ((char*) (pointer) + 8);
+}
+
+// Converts the data at pointer into a pointer pointing to the address specified at the original pointer's address
+// Param pointer: pointer pointing to address value of either predessor or successor in free block
+// Return: pointer pointing to predecessor or successor
+static char* get_address(char* pointer) {
+    return ((char*)(*(size_t*)(pointer)));
+}
+
+// Sets the data at an 8 byte chunk to an address
+// Param pointer: pointer to where predecessor/successor address should be stored
+// Param data: address of predecessor/successor
+static void set_address(char* pointer, char* data) {
+    (*(size_t*)(pointer)) = (uint64_t) data;
+}
+
+// Gets the corresponding index in the segregated free list based on size
+// Param size: size of free block
+// Return: index corresponding to the size of the free block
+static int get_segregated_index(size_t size) {
+    // Index sizes start at 32 bytes, and double in size for each subsequent index
+    if (size <= 32) {
+        return 0;
+
+    } else if (size <= 64) {
+        return 1;
+
+    } else if (size <= 128) {
+        return 2;
+
+    } else if (size <= 256) {
+        return 3;
+
+    } else if (size <= 512) {
+        return 4;
+
+    } else if (size <= 1024) {
+        return 5;
+
+    } else if (size <= 2048) {
+        return 6;
+
+    } else if (size <= 4096) {
+        return 7;
+
+    } else if (size <= 8192) {
+        return 8;
+
+    } else if (size <= 16384) {
+        return 9;
+
+    } else { // If size > 16384
+        return 10;
+    }
+}
+
+// Adds a free block to the segregated free list
+// Param pointer: pointer to the free block
+// Param size: size of the free block
+static void add_block_seg_list(char* pointer, size_t size) {
+    // Address of mem_heap_lo() is used to specifiy null
+    char* free_list_begin = mem_heap_lo(); // Beginning of an individual free list in segregated_free_list
+    char* segregated_start; // Used to store which free list to look at in segregated_free_list
+    int index = get_segregated_index(size); // Index in segregated_free_list corresponding to size of free block to add
+
+    segregated_start = segregated_free_list[index];
+    free_list_begin = (char*)(segregated_start); // This points to the first element of the free list corresponding to size
+
+    // If free list is empty
+    if (free_list_begin == mem_heap_lo()) {
+        // Sets the beginning of the free list to current block
+        segregated_free_list[index] = (char*) pointer;
+
+        // Sets the predecessor of added block to "null" as it is now the head
+        set_address(get_pred_addr(pointer), mem_heap_lo());
+
+        // Sets the successor of added block to "null" as it is the only block in free list
+        set_address(get_succ_addr(pointer), mem_heap_lo());
+    
+    // Else if free list is not empty, sets added block as head of free list and updates the old head accordingly
+    } else {
+        // Sets the beginning of the free list to current block
+        segregated_free_list[index] = (char*) pointer;
+
+        // Sets the predecessor of added block to "null" as it is now the head
+        set_address(get_pred_addr(pointer), mem_heap_lo());
+
+        // Sets the successor of added block to previous head of free list
+        set_address(get_succ_addr(pointer), free_list_begin);
+
+        // Sets the predecessor of old head of free list to added block
+        set_address(get_pred_addr(free_list_begin), pointer);
+    }
+}
+
+// Removes a block from the segregated free list
+// Param pointer: pointer to the free block to be removed
+// Param size: size of the free block to be removed
+static void remove_block_seg_list(char* pointer, size_t size) {
+    char* previous_block = get_address(get_pred_addr(pointer)); // Address of the previous block
+    char* next_block = get_address(get_succ_addr(pointer)); // Address of the next block
+    int index = get_segregated_index(size); // Index in the segregated list corresponding to the size of the free block being removed
+
+    // If both previous and next block are null, block being removed is only block in free list
+    if (previous_block == mem_heap_lo() && next_block == mem_heap_lo()) {
+        segregated_free_list[index] = mem_heap_lo();
+    
+    // Block being removed is the head of the free list
+    } else if (previous_block == mem_heap_lo() && next_block != mem_heap_lo()) {
+        set_address(get_pred_addr(next_block), mem_heap_lo()); // Predecessor of the next block is set to null, it becomes new head
+        segregated_free_list[index] = next_block;
+
+    // Block being removed is in the middle of the free list
+    } else if (previous_block != mem_heap_lo() && next_block != mem_heap_lo()) {
+        // Predecessor block of the next block is set to the previous block of the block being removed
+        set_address(get_pred_addr(next_block), previous_block);
+        // Sucessor block of the previous block is set to the next block of the block beign removed
+        set_address(get_succ_addr(previous_block), next_block);
+
+    // If block being removed is the tail of the free list
+    } else if (previous_block != mem_heap_lo() && next_block == mem_heap_lo()) {
+        // Sucessor block of the previous block is set to null, it becomes the tail
+        set_address(get_succ_addr(previous_block), mem_heap_lo());
+    }
+}
+
 // Coalesces free block
 // Param pointer: pointer to where newly freed block is
 // Return: pointer to free block after coalescing
@@ -130,6 +270,8 @@ static void* coalesce(void* pointer) {
 
     // If both previous and next block are allocated, return pointer as no coalescing possible
     if (previous_alloc && next_alloc) {
+        // Adds block to segregated free list
+        add_block_seg_list(pointer, size);
         return pointer;
     
     // Else if previous block is allocated but next block is free
@@ -137,12 +279,18 @@ static void* coalesce(void* pointer) {
         size_t size_next = get_size(get_header(get_next_block(pointer)));
         size = size + size_next + ALIGNMENT;
 
+        // Removes the next block from segregated list as it has been coalesced
+        remove_block_seg_list(get_next_block(pointer), size_next);
+
         set(get_footer(get_next_block(pointer)), create_special_block(size, 0));
         set(get_header(pointer), create_special_block(size, 0));
     
     // Else if previous block is free but next block is allocated
     } else if (!previous_alloc && next_alloc) {
         size_t size_previous = get_size((char*) pointer - ALIGNMENT);
+
+        // Removes the previous block from segregated list as it has been coalesced
+        remove_block_seg_list(get_previous_block(pointer), size_previous);
 
         size = size + size_previous + ALIGNMENT;
 
@@ -159,12 +307,18 @@ static void* coalesce(void* pointer) {
 
         size = size + size_next + size_previous + (2 * ALIGNMENT);
 
+        // Removes both the previous and next block from segregated list as both have been coalesced
+        remove_block_seg_list(get_previous_block(pointer), size_previous);
+        remove_block_seg_list(get_next_block(pointer), size_next);
+
         set(get_header(get_previous_block(pointer)), create_special_block(size, 0));
         set(get_footer(get_next_block(pointer)), create_special_block(size, 0));
 
         pointer = get_previous_block(pointer);
     }
 
+    // Adds the newly coalesced block to segregated free list
+    add_block_seg_list(pointer, size);
     return pointer;
 }
 
@@ -199,6 +353,47 @@ static void* extend_heap(size_t size) {
 // Param size: size of the block not including header/footer data
 // Return: pointer to free block
 static void* find_first_fit(size_t size) {
+    int index = get_segregated_index(size); // Index corresponding to size
+    char* segregated_start = segregated_free_list[index]; // Used to store which free list to look at in segregated_free_list
+    char* free_list_begin = (char*)(segregated_start); // Beginning of an individual free list in segregated_free_list
+
+    // Loops through segregated lists that are equal to greater than size requested
+    for (int i = index; i < 11; i++) {
+        
+        // If free lists are empty, move to next one until end of segregated list
+        while ((char*)segregated_free_list[i] == mem_heap_lo()) {
+            i++;
+            if (i>10) {
+                break;
+            }
+        }
+
+        // If can not find a free segregated list which can fit size, breaks and returns null
+        if (i>10) {
+            break;
+        }
+
+        free_list_begin = (char*)segregated_free_list[i];
+        // If a free block that can fit size is found, return it
+        if (size <= get_size(get_header(free_list_begin))) {
+            return free_list_begin;
+        }
+
+        // Else loop through the free list till the end
+        while (get_address(get_succ_addr(free_list_begin)) != mem_heap_lo()) {
+            // Updates to next block in the free list
+            free_list_begin = get_address(get_succ_addr(free_list_begin));
+
+            // If a free block that can fit size is found, return it
+            if (size <= get_size(get_header(free_list_begin))) {
+                return free_list_begin;
+            }
+        }
+    }
+
+    return NULL;
+
+    /* Old code for finding fit
     // If true, heap guaranteed has no free blocks
     if ((heap_pointer + 31) == mm_heap_hi()) {
         return NULL;
@@ -216,6 +411,7 @@ static void* find_first_fit(size_t size) {
     }
 
     return NULL;
+    */
 }
 
 // Places the footer and header for a block of size bytes
@@ -226,14 +422,23 @@ static void place_block(void* pointer, size_t size) {
 
     // If there is enough space in divided block for a free block
     if ((int64_t)((size_old - size) - ALIGNMENT) >= (int64_t)ALIGNMENT) {
+        // Removes the block from segregated free list
+        remove_block_seg_list(pointer, size_old);
+
         set(get_header(pointer), create_special_block(size, 1));
         set(get_footer(pointer), create_special_block(size, 1));
 
         set(get_header(get_next_block(pointer)), create_special_block(size_old - size - ALIGNMENT, 0));
         set(get_footer(get_next_block(pointer)), create_special_block(size_old - size - ALIGNMENT, 0));
 
+        // Adds the new split free block to the segregated free list
+        add_block_seg_list(get_next_block(pointer), size_old - size - ALIGNMENT);
+
     // Else just create header/footer for placed block with old size
     } else {
+        // Removes the block from segregated free list
+        remove_block_seg_list(pointer, size_old);
+
         set(get_header(pointer), create_special_block(size_old, 1));
         set(get_footer(pointer), create_special_block(size_old, 1));
     }
@@ -253,6 +458,11 @@ static size_t align(size_t x)
  */
 bool mm_init(void)
 {
+    // Initializes the segregated free list, each free list set to "null"
+    for (int i = 0; i < 11; i++) {
+        segregated_free_list[i] = mem_heap_lo();
+    }
+
     // Initializes heap with enough space for alignment buffer, prologue, and epilogue
     heap_pointer = mm_sbrk(4 * word_size);
     
