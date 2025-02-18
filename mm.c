@@ -119,6 +119,55 @@ static void* get_previous_block(char* pointer) {
     return ((char*) pointer - (get_size((char*) pointer - ALIGNMENT)) + ALIGNMENT);
 }
 
+// Coalesces free block
+// Param pointer: pointer to where newly freed block is
+// Return: pointer to free block after coalescing
+static void* coalesce(void* pointer) {
+    size_t previous_alloc = get_alloc(get_header(get_previous_block(pointer))); // If previous block is alloc
+    size_t next_alloc = get_alloc(get_header(get_next_block(pointer))); // If next block is alloc
+
+    size_t size = get_size(get_header(pointer)); // Size of old free block
+
+    // If both previous and next block are allocated, return pointer as no coalescing possible
+    if (previous_alloc && next_alloc) {
+        return pointer;
+    
+    // Else if previous block is allocated but next block is free
+    } else if (previous_alloc && !next_alloc) {
+        size_t size_next = get_size(get_header(get_next_block(pointer)));
+        size = size + size_next + ALIGNMENT;
+
+        set(get_footer(get_next_block(pointer)), create_special_block(size, 0));
+        set(get_header(pointer), create_special_block(size, 0));
+    
+    // Else if previous block is free but next block is allocated
+    } else if (!previous_alloc && next_alloc) {
+        size_t size_previous = get_size((char*) pointer - ALIGNMENT);
+        
+        size = size + size_previous + ALIGNMENT;
+
+        set(get_header(get_previous_block(pointer)), create_special_block(size, 0));
+        set(get_footer(pointer), create_special_block(size, 0));
+
+        // Updates pointer to previous block, where combined block begins after coalescing
+        pointer = get_previous_block(pointer);
+
+    // Else if both previous and next blocks are free
+    } else if (!previous_alloc && !next_alloc) {
+        size_t size_next = get_size(get_header(get_next_block(pointer)));
+        size_t size_previous = get_size((char*) pointer - ALIGNMENT);
+
+        size = size + size_next + size_previous + (2 * ALIGNMENT);
+
+        set(get_header(get_previous_block(pointer)), create_special_block(size, 0));
+        set(get_footer(get_next_block(pointer)), create_special_block(size, 0));
+
+        pointer = get_previous_block(pointer);
+    }
+
+    return pointer;
+}
+
 // Extends the heap by a certain number of bytes
 // Param size: size to extend heap by excluding header/footer
 // Return: start of data segment of extended heap
@@ -142,6 +191,7 @@ static void* extend_heap(size_t size) {
     set(get_footer(start_extended_pointer), create_special_block(size, 0));
     set(get_header(get_next_block(start_extended_pointer)), create_special_block(0, 1));
 
+    //return coalesce(start_extended_pointer);
     return start_extended_pointer;
 }
 
@@ -189,7 +239,6 @@ static void place_block(void* pointer, size_t size) {
     }
 
 }
-
 
 // End Helper Functions
 
@@ -272,6 +321,8 @@ void free(void* ptr)
         // Sets the alloc of the header and footer of the freed block to 0, unallocated
         set(get_header(ptr), create_special_block(block_size, 0));
         set(get_footer(ptr), create_special_block(block_size, 0));
+
+        //coalesce(ptr);
     }
 
 }
@@ -307,6 +358,8 @@ void* realloc(void* oldptr, size_t size)
         // Creates new header and footer for newly freed block
         set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
         set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+
+        //coalesce(get_next_block(oldptr));
 
         // If there is not room in the split block for a new free block
         } else {
