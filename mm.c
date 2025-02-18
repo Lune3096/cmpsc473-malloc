@@ -67,14 +67,14 @@ static uint64_t create_special_block(long size, int alloc) {
 // Param pointer: pointer to start of 8 byte chunk
 // Param data: data to assign to 8 byte chunk
 static void set(char* pointer, size_t data) {
-    (*(size_t *) pointer) = data;
+    (*(size_t *) (pointer)) = data;
 }
 
 // Gets the data in an 8 byte chunk
 // Param pointer: pointer to start of 8 byte chunk
 // Return: The data in the 8 byte chunk
-static size_t get(char*pointer) {
-    return *(size_t*) pointer;
+static size_t get(char* pointer) {
+    return (*(size_t*) (pointer));
 }
 
 // Gets the size of a free block from header
@@ -88,35 +88,35 @@ static uint64_t get_size(char* pointer) {
 // Param pointer: pointer to header
 // Return: alloc data
 static uint64_t get_alloc(char* pointer) {
-    return (get(pointer) & 0x1);
+    return ((uint64_t) get(pointer) & (0x1));
 }
 
 // Gets the address of the header of a free block
 // Param pointer: pointer to start of block
 // Return: pointer to start of block's header
-static void* get_header(char* pointer) {
-    return ((char*) pointer - 8);
+static char* get_header(char* pointer) {
+    return ((char*) (pointer) - 8);
 }
 
 // Gets the address of the footer of a free block
 // Param pointer: pointer to start of block
 // Return: pointer to start of block's footer
-static void* get_footer(char* pointer) {
-    return ((char*) pointer + get_size(get_header(pointer)));
+static char* get_footer(char* pointer) {
+    return ((char*) (pointer) + get_size(get_header(pointer)));
 }
 
 // Gets the address of the next block
 // Param pointer: points to start of block
 // Return: pointer to start of the next block's data
-static void* get_next_block(char* pointer) {
-    return ((char*) pointer + get_size(get_header(pointer)) + ALIGNMENT);
+static char* get_next_block(char* pointer) {
+    return ((char*) (pointer) + get_size(get_header(pointer)) + ALIGNMENT);
 }
 
 // Gets the address of the previous block
 // Param pointer: points to start of block
 // Return: pointer to start of the previous block's data
-static void* get_previous_block(char* pointer) {
-    return ((char*) pointer - (get_size((char*) pointer - ALIGNMENT)) + ALIGNMENT);
+static char* get_previous_block(char* pointer) {
+    return ((char*) (pointer) - (get_size(((char*) (pointer) - ALIGNMENT)) + ALIGNMENT));
 }
 
 // Coalesces free block
@@ -143,7 +143,7 @@ static void* coalesce(void* pointer) {
     // Else if previous block is free but next block is allocated
     } else if (!previous_alloc && next_alloc) {
         size_t size_previous = get_size((char*) pointer - ALIGNMENT);
-        
+
         size = size + size_previous + ALIGNMENT;
 
         set(get_header(get_previous_block(pointer)), create_special_block(size, 0));
@@ -191,8 +191,8 @@ static void* extend_heap(size_t size) {
     set(get_footer(start_extended_pointer), create_special_block(size, 0));
     set(get_header(get_next_block(start_extended_pointer)), create_special_block(0, 1));
 
-    //return coalesce(start_extended_pointer);
-    return start_extended_pointer;
+    return coalesce(start_extended_pointer);
+    //return start_extended_pointer;
 }
 
 // Finds the first free block that fits the size requested
@@ -322,7 +322,7 @@ void free(void* ptr)
         set(get_header(ptr), create_special_block(block_size, 0));
         set(get_footer(ptr), create_special_block(block_size, 0));
 
-        //coalesce(ptr);
+        coalesce(ptr);
     }
 
 }
@@ -359,7 +359,7 @@ void* realloc(void* oldptr, size_t size)
         set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
         set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
 
-        //coalesce(get_next_block(oldptr));
+        coalesce(get_next_block(oldptr));
 
         // If there is not room in the split block for a new free block
         } else {
