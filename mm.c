@@ -3,7 +3,7 @@
  *
  * Name: [Kevin Truong]
  *
- * Initial implementation of a dynamic memory allocator. Utilizes implicit list approach as recommended for part 1 submission
+ * Implementation of dynamic memory allocator. Utilizes a segregated free list to improve throughput.
  *
  */
 #include <assert.h>
@@ -153,35 +153,35 @@ static void set_address(char* pointer, char* data) {
 // Param size: size of free block
 // Return: index corresponding to the size of the free block
 static int get_segregated_index(size_t size) {
-    // Index sizes start at 32 bytes, and double in size for each subsequent index
-    if (size <= 32) {
+    // Index sizes start at 16 bytes, and double in size for each subsequent index
+    if (size <= 16) {
         return 0;
 
-    } else if (size <= 64) {
+    } else if (size <= 32) {
         return 1;
 
-    } else if (size <= 128) {
+    } else if (size <= 64) {
         return 2;
 
-    } else if (size <= 256) {
+    } else if (size <= 128) {
         return 3;
 
-    } else if (size <= 512) {
+    } else if (size <= 256) {
         return 4;
 
-    } else if (size <= 1024) {
+    } else if (size <= 512) {
         return 5;
 
-    } else if (size <= 2048) {
+    } else if (size <= 1024) {
         return 6;
 
-    } else if (size <= 4096) {
+    } else if (size <= 2048) {
         return 7;
 
-    } else if (size <= 8192) {
+    } else if (size <= 4096) {
         return 8;
 
-    } else if (size <= 16384) {
+    } else if (size <= 8192) {
         return 9;
 
     } else { // If size > 16384
@@ -542,9 +542,11 @@ void free(void* ptr)
  */
 void* realloc(void* oldptr, size_t size)
 {
+    // If attempting to realloc size 0, just free pointer
     if (size == 0) {
         free(oldptr);
 
+    // If pointer is null, treat as malloc
     } else if (oldptr == NULL) {
         return malloc(size);
 
@@ -561,15 +563,16 @@ void* realloc(void* oldptr, size_t size)
     } else if (size_old > size_new) {
         // If there is room in the split block for a new free block
         if (((uint64_t) size_old - size - ALIGNMENT) >= (uint64_t) ALIGNMENT) {
-        // Sets the new header and footer
-        set(get_header(oldptr), create_special_block(size_new, 1));
-        set(get_footer(oldptr), create_special_block(size_new, 1));
 
-        // Creates new header and footer for newly freed block
-        set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
-        set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+            // Sets the new header and footer
+            set(get_header(oldptr), create_special_block(size_new, 1));
+            set(get_footer(oldptr), create_special_block(size_new, 1));
 
-        coalesce(get_next_block(oldptr));
+            // Creates new header and footer for newly freed block
+            set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+            set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0));
+
+            coalesce(get_next_block(oldptr));
 
         // If there is not room in the split block for a new free block
         } else {
