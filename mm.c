@@ -103,21 +103,21 @@ static char* get_header(char* pointer) {
 // Param pointer: pointer to start of block
 // Return: pointer to start of block's footer
 static char* get_footer(char* pointer) {
-    return ((char*) (pointer) + get_size(get_header(pointer)));
+    return ((char*) (pointer) + get_size(get_header(pointer)) - ALIGNMENT);
 }
 
 // Gets the address of the next block
 // Param pointer: points to start of block
 // Return: pointer to start of the next block's data
 static char* get_next_block(char* pointer) {
-    return ((char*) (pointer) + get_size(get_header(pointer)) + ALIGNMENT);
+    return ((char*) (pointer) + get_size(get_header(pointer)));
 }
 
 // Gets the address of the previous block
 // Param pointer: points to start of block
 // Return: pointer to start of the previous block's data
 static char* get_previous_block(char* pointer) {
-    return ((char*) (pointer) - (get_size(((char*) (pointer) - ALIGNMENT)) + ALIGNMENT));
+    return ((char*) (pointer) - (get_size(((char*) (pointer) - ALIGNMENT))));
 }
 
 // Gets the address of the predecessor free block
@@ -285,9 +285,8 @@ static void remove_block_seg_list(char* pointer, size_t size) {
 // Coalesces free block
 // Param pointer: pointer to where newly freed block is
 // Return: pointer to free block after coalescing
-static void* coalesce(void* pointer) {
-    //size_t previous_alloc = get_alloc(get_header(get_previous_block(pointer))); // If previous block is alloc
-    size_t previous_alloc = get_prev_alloc(get_header(pointer));
+static void* coalesce(void* pointer) { // Updated but very unsure if this works properly
+    size_t previous_alloc = get_prev_alloc(get_header(pointer)); // If previous block is alloc
     size_t next_alloc = get_alloc(get_header(get_next_block(pointer))); // If next block is alloc
 
     size_t size = get_size(get_header(pointer)); // Size of old free block
@@ -301,24 +300,22 @@ static void* coalesce(void* pointer) {
     // Else if previous block is allocated but next block is free
     } else if (previous_alloc && !next_alloc) {
         size_t size_next = get_size(get_header(get_next_block(pointer)));
-        size = size + size_next + ALIGNMENT;
+        size = size + size_next;
 
         // Removes the next block from segregated list as it has been coalesced
         remove_block_seg_list(get_next_block(pointer), size_next);
 
         set(get_header(pointer), create_special_block(size, 0, 1));
         set(get_footer(pointer), create_special_block(size, 0, 1));
-
-        set_prev_alloc(get_header(get_next_block(pointer)), 0);
     
     // Else if previous block is free but next block is allocated
     } else if (!previous_alloc && next_alloc) {
-        size_t size_previous = get_size((char*) pointer - ALIGNMENT);
+        size_t size_previous = get_size(get_header(get_previous_block(pointer)));
 
         // Removes the previous block from segregated list as it has been coalesced
         remove_block_seg_list(get_previous_block(pointer), size_previous);
 
-        size = size + size_previous + ALIGNMENT;
+        size = size + size_previous;
 
         set(get_header(get_previous_block(pointer)), create_special_block(size, 0, 1));
         set(get_footer(pointer), create_special_block(size, 0, 1));
@@ -329,9 +326,9 @@ static void* coalesce(void* pointer) {
     // Else if both previous and next blocks are free
     } else if (!previous_alloc && !next_alloc) {
         size_t size_next = get_size(get_header(get_next_block(pointer)));
-        size_t size_previous = get_size((char*) pointer - ALIGNMENT);
+        size_t size_previous = get_size(get_header(get_previous_block(pointer)));
 
-        size = size + size_next + ALIGNMENT + size_previous + ALIGNMENT;
+        size = size + size_next + size_previous;
 
         // Removes both the previous and next block from segregated list as both have been coalesced
         remove_block_seg_list(get_previous_block(pointer), size_previous);
@@ -340,10 +337,11 @@ static void* coalesce(void* pointer) {
         set(get_header(get_previous_block(pointer)), create_special_block(size, 0, 1));
         set(get_footer(get_next_block(pointer)), create_special_block(size, 0, 1));
 
-        set_prev_alloc(get_header(get_next_block(pointer)), 0);
-
         pointer = get_previous_block(pointer);
     }
+
+    // Sets the prev_alloc bit of next block to 0
+    set_prev_alloc(get_header(get_next_block(pointer)), 0);
 
     // Adds the newly coalesced block to segregated free list
     add_block_seg_list(pointer, size);
@@ -351,7 +349,7 @@ static void* coalesce(void* pointer) {
 }
 
 // Extends the heap by a certain number of bytes
-// Param size: size to extend heap by excluding header/footer
+// Param size: number of words to extend heap by excluding header/footer
 // Return: start of data segment of extended heap
 static void* extend_heap(size_t words) {
     char* start_extended_pointer;
@@ -366,7 +364,7 @@ static void* extend_heap(size_t words) {
     }
 
     // Extends heap with size + ALIGNMENT
-    if ((long)(start_extended_pointer = mm_sbrk(size + ALIGNMENT)) == -1) {
+    if ((long)(start_extended_pointer = mm_sbrk(size)) == -1) {
         return NULL;
     }
 
@@ -426,27 +424,25 @@ static void* find_first_fit(size_t size) {
 // Places the footer and header for a block of size bytes
 // Param pointer: pointer to where the data portion should be placed
 // Param size: size of the data portion of block in bytes
-static void place_block(void* pointer, size_t size) {
+static void place_block(void* pointer, size_t size) { // Checked, Has Seg_list so check later if seg_faults
     size_t size_old = get_size(get_header(pointer));
 
     // Removes the block from segregated free list
     remove_block_seg_list(pointer, size_old);
 
     // If there is enough space in divided block for a free block
-    if ((int64_t)((size_old - size) - ALIGNMENT) >= (int64_t)ALIGNMENT) { 
+    if ((int64_t)(size_old - size) >= (int64_t) (ALIGNMENT * 2)) { 
         set(get_header(pointer), create_special_block(size, 1, 1));
-        //set(get_footer(pointer), create_special_block(size, 1, 1));
 
-        set(get_header(get_next_block(pointer)), create_special_block(size_old - size - ALIGNMENT, 0, 1));
-        set(get_footer(get_next_block(pointer)), create_special_block(size_old - size - ALIGNMENT, 0, 1));
+        set(get_header(get_next_block(pointer)), create_special_block(size_old - size, 0, 1));
+        set(get_footer(get_next_block(pointer)), create_special_block(size_old - size, 0, 1));
 
         // Adds the new split free block to the segregated free list
-        add_block_seg_list(get_next_block(pointer), size_old - size - ALIGNMENT);
+        add_block_seg_list(get_next_block(pointer), size_old - size);
 
     // Else just create header/footer for placed block with old size
     } else {
         set(get_header(pointer), create_special_block(size_old, 1, 1));
-        //set(get_footer(pointer), create_special_block(size_old, 1, 1));
 
         // Sets the prev alloc bit of next block to 1, allocated
         set_prev_alloc(get_header(get_next_block(pointer)), 1);
@@ -495,7 +491,7 @@ bool mm_init(void)
 /*
  * malloc
  */
-void* malloc(size_t size)
+void* malloc(size_t size) // Checked, seems fine
 {
     size_t aligned_size; // Size after any alignment adjustments
     size_t extend_size;
@@ -506,13 +502,13 @@ void* malloc(size_t size)
         return NULL;
     }
 
-    // If size of malloc is greater than 16 bytes, calls alignment function to align it
-    if (size > ALIGNMENT) {
-        aligned_size = align(size);
+    // If size of malloc is greater than 24 bytes, calls alignment function to align it
+    if (size > 24) {
+        aligned_size = ALIGNMENT * ((size + word_size + ALIGNMENT - 1) / ALIGNMENT); // Adjusted align function to include header when aligning
 
-    // Else sets it to 16, smallest subdivision of alignment
+    // Else sets it to 32, minimum block size (for data necessary in free blocks)
     } else {
-        aligned_size = ALIGNMENT;
+        aligned_size = 32;
     }
 
     // If there is a free block that fits the requested size, place it and return a pointer to it
@@ -521,8 +517,10 @@ void* malloc(size_t size)
         return block_pointer;
     }
 
+    // If size of requested block is less than page, extend heap by page, else extend by requested block size
     if (aligned_size < 4096) {
         extend_size = 4096;
+
     } else {
         extend_size = aligned_size;
     }
@@ -532,7 +530,6 @@ void* malloc(size_t size)
         return NULL;
 
     } else {
-        block_pointer = find_first_fit(aligned_size);
         place_block(block_pointer, aligned_size);
     }
     
@@ -542,7 +539,7 @@ void* malloc(size_t size)
 /*
  * free
  */
-void free(void* ptr)
+void free(void* ptr) // Checked seems fine
 {
     // If ptr is not null
     if (ptr != NULL) {
@@ -561,6 +558,8 @@ void free(void* ptr)
  */
 void* realloc(void* oldptr, size_t size)
 {
+    size_t size_old;
+    
     // If attempting to realloc size 0, just free pointer
     if (size == 0) {
         free(oldptr);
@@ -569,10 +568,38 @@ void* realloc(void* oldptr, size_t size)
     } else if (oldptr == NULL) {
         return malloc(size);
 
-    } else {
+    }
+
+    void* newptr = malloc(size);
+
+    if (newptr == NULL) {
+        return NULL;
+    }
+
+    size_old = get_size(get_header(oldptr));
+    if (size < size_old) {
+        size_old = size;
+    }
+
+    mm_memcpy(newptr, oldptr, size_old);
+    free(oldptr);
+
+    return(newptr);
+    
+    
+    /*else {
 
         size_t size_old = get_size(get_header(oldptr)); // Size of the old block
-        size_t size_new = align(size); // Size of the new block
+        size_t size_new;
+        
+        // If size is greater than 24 bytes, calls alignment function to align it
+        if (size > 24) {
+            size_new = ALIGNMENT * ((size + word_size + ALIGNMENT - 1) / ALIGNMENT); // Adjusted align function to include header when aligning
+        
+        // else sets it to 32, minimum block size (for data necessary in free blocks)
+        } else {
+            size_new = 32;
+        }
 
         // If sizes are equal, returns old pointer
         if (size_old == size_new) {
@@ -581,22 +608,20 @@ void* realloc(void* oldptr, size_t size)
         // If old size is larger than new size, adjusts footer/header and creates new footer/header for new free block
         } else if (size_old > size_new) {
             // If there is room in the split block for a new free block
-            if ((int64_t)((size_old - size) - ALIGNMENT) >= (int64_t) ALIGNMENT) {
+            if ((int64_t)(size_old - size) >= (int64_t) (ALIGNMENT * 2)) {
 
                 // Sets the new header and footer
                 set(get_header(oldptr), create_special_block(size_new, 1, 1));
-                //set(get_footer(oldptr), create_special_block(size_new, 1, 1));
 
                 // Creates new header and footer for newly freed block
-                set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0, 1));
-                set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new - ALIGNMENT, 0, 1));
+                set(get_header(get_next_block(oldptr)), create_special_block(size_old - size_new, 0, 1));
+                set(get_footer(get_next_block(oldptr)), create_special_block(size_old - size_new, 0, 1));
 
                 coalesce(get_next_block(oldptr));
 
             // If there is not room in the split block for a new free block
             } else {
                 set(get_header(oldptr), create_special_block(size_old, 1, 1));
-                //set(get_footer(oldptr), create_special_block(size_old, 1, 1));
             }
 
             return oldptr;
@@ -615,7 +640,7 @@ void* realloc(void* oldptr, size_t size)
             return new_pointer;
         }
     }
-    return NULL;
+    return NULL;*/
 }
 
 /*
