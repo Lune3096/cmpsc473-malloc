@@ -96,7 +96,7 @@ static uint64_t get_alloc(char* pointer) {
 // Param pointer: pointer to start of block
 // Return: pointer to start of block's header
 static char* get_header(char* pointer) {
-    return ((char*) (pointer) - 8);
+    return ((char*) (pointer) - word_size);
 }
 
 // Gets the address of the footer of a free block
@@ -297,10 +297,6 @@ static void* coalesce(void* pointer) {
         // Not sure if necessary but ensures footer/header is correct
         set(get_header(pointer), create_special_block(size, 0, 1));
         set(get_header(pointer), create_special_block(size, 0, 1));
-
-        // Adds block to segregated free list
-        add_block_seg_list(pointer, size);
-        return pointer;
     
     // Else if previous block is allocated but next block is free
     } else if (previous_alloc && !next_alloc) {
@@ -357,10 +353,17 @@ static void* coalesce(void* pointer) {
 // Extends the heap by a certain number of bytes
 // Param size: size to extend heap by excluding header/footer
 // Return: start of data segment of extended heap
-static void* extend_heap(size_t size) {
+static void* extend_heap(size_t words) {
     char* start_extended_pointer;
+    size_t size;
 
-    size = ALIGNMENT * ((size+ALIGNMENT-1)/ALIGNMENT);
+    // Ensures always extending heap by a multiple of 16 to maintain alignment
+    if ((words % 2) != 0) {
+        size = (words + 1) * word_size;
+
+    } else {
+        size = words * word_size;
+    }
 
     // Extends heap with size + ALIGNMENT
     if ((long)(start_extended_pointer = mm_sbrk(size + ALIGNMENT)) == -1) {
@@ -482,7 +485,7 @@ bool mm_init(void)
     set(heap_pointer + (3 * word_size), create_special_block(0, 1, 1)); // Sets the header of the epilogue
 
     // Initializes intial heap space
-    if (extend_heap(8192) == NULL) {
+    if (extend_heap(4096 / word_size) == NULL) {
         return false;
     }
 
@@ -495,6 +498,7 @@ bool mm_init(void)
 void* malloc(size_t size)
 {
     size_t aligned_size; // Size after any alignment adjustments
+    size_t extend_size;
     char* block_pointer; // Start of the next extended block
 
     // If size to malloc is 0, no malloc occurs so NULL immediately returned
@@ -517,8 +521,14 @@ void* malloc(size_t size)
         return block_pointer;
     }
 
+    if (aligned_size < 4096) {
+        extend_size = 4096;
+    } else {
+        extend_size = aligned_size;
+    }
+
     // If heap extension fails, return NULL
-    if ((block_pointer = extend_heap(aligned_size)) == NULL) {
+    if ((block_pointer = extend_heap(extend_size / word_size)) == NULL) {
         return NULL;
 
     } else {
