@@ -492,7 +492,7 @@ bool mm_init(void)
     set(heap_pointer + (3 * word_size), create_special_block(0, 1, 1)); // Sets the header of the epilogue
 
     // Initializes intial heap space
-    if (extend_heap(4096 / word_size) == NULL) {
+    if (extend_heap(2048 / word_size) == NULL) {
         return false;
     }
 
@@ -533,8 +533,8 @@ void* malloc(size_t size) // Checked, seems fine
     }
 
     // If size of requested block is less than page, extend heap by page, else extend by requested block size
-    if (aligned_size < 4096) {
-        extend_size = 4096;
+    if (aligned_size < 2048) {
+        extend_size = 2048;
 
     } else {
         extend_size = aligned_size;
