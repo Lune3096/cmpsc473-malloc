@@ -50,8 +50,10 @@
 // Variables
 char* heap_pointer; // Pointer to beginning of heap
 uint64_t word_size = 8; // Word Size
-char* small_block_pointer;
-char* segregated_free_list[13]; // Segregated Free List, each index is a pointer to the start of a free list of varying size
+char* small_block_pointer1;
+char* small_block_pointer2;
+char* small_block_pointer3;
+char* segregated_free_list[11]; // Segregated Free List, each index is a pointer to the start of a free list of varying size
 
 // End Variables
 
@@ -205,14 +207,8 @@ static int get_segregated_index(size_t size) {
     } else if (size <= 16384) {
         return 9;
 
-    } else if (size <= 32768) {
-        return 10;
-
-    } else if (size <= 65536) {
-        return 11;
-
     } else {
-        return 12;
+        return 10;
     }
 }
 
@@ -295,10 +291,17 @@ static void* coalesce(void* pointer) { // Updated but very unsure if this works 
 
     size_t size = get_size(get_header(pointer)); // Size of old free block
 
-    if (get_next_block(pointer) == small_block_pointer) {
-        small_block_pointer = NULL;
-    } else if (get_previous_block(pointer) == small_block_pointer) {
-        small_block_pointer = NULL;
+    // Handles special small blocks
+    if ((get_next_block(pointer) == small_block_pointer1) || (get_previous_block(pointer) == small_block_pointer1)) {
+        small_block_pointer1 = NULL;
+    }
+    
+    if ((get_next_block(pointer) == small_block_pointer2) || (get_previous_block(pointer) == small_block_pointer2)) {
+        small_block_pointer2 = NULL;
+    }
+    
+    if ((get_next_block(pointer) == small_block_pointer3) || (get_previous_block(pointer) == small_block_pointer3)) {
+        small_block_pointer3 = NULL;
     }
 
     // If both previous and next block are allocated, return pointer as no coalescing possible
@@ -361,8 +364,17 @@ static void* coalesce(void* pointer) { // Updated but very unsure if this works 
     // Sets the prev_alloc bit of next block to 0
     set_prev_alloc_special(get_header(get_next_block(pointer)), 0);
 
+    // Handles special small blocks
     if (size == 16) {
-        small_block_pointer = pointer;
+        if (small_block_pointer1 == NULL) {
+            small_block_pointer1 = pointer;
+
+        } else if (small_block_pointer2 == NULL) {
+            small_block_pointer2 = pointer;
+
+        } else if (small_block_pointer3 == NULL) {
+            small_block_pointer3 = pointer;
+        }
     }
 
     if (size != 16) {
@@ -409,25 +421,39 @@ static void* find_first_fit(size_t size) {
     char* segregated_start = segregated_free_list[index]; // Used to store which free list to look at in segregated_free_list
     char* free_list_begin = (char*)(segregated_start); // Beginning of an individual free list in segregated_free_list
 
-    if ((size == 16) && (small_block_pointer != NULL)) {
-        char* temp = small_block_pointer;
-        small_block_pointer = NULL;
-        return temp;
+    // Handles finding fit for special small blocks
+    if (size == 16) {
+        char* temp;
+        if (small_block_pointer1 != NULL) {
+            temp = small_block_pointer1;
+            small_block_pointer1 = NULL;
+            return temp;
+
+        } else if (small_block_pointer2 != NULL) {
+            temp = small_block_pointer2;
+            small_block_pointer2 = NULL;
+            return temp;
+
+        } else if (small_block_pointer3 != NULL) {
+            temp = small_block_pointer3;
+            small_block_pointer3 = NULL;
+            return temp;
+        }
     }
 
     // Loops through segregated lists that are equal to greater than size requested
-    for (int i = index; i < 13; i++) {
+    for (int i = index; i < 11; i++) {
         
         // If free lists are empty, move to next one until end of segregated list
         while ((char*)segregated_free_list[i] == mem_heap_lo()) {
             i++;
-            if (i>12) {
+            if (i>10) {
                 break;
             }
         }
 
         // If can not find a free segregated list which can fit size, breaks and returns null
-        if (i>12) {
+        if (i>10) {
             break;
         }
 
@@ -496,7 +522,7 @@ static size_t align(size_t x)
 bool mm_init(void)
 {
     // Initializes the segregated free list, each free list set to "null"
-    for (int i = 0; i < 13; i++) {
+    for (int i = 0; i < 11; i++) {
         segregated_free_list[i] = mem_heap_lo();
     }
 
