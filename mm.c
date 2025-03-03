@@ -50,9 +50,9 @@
 // Variables
 char* heap_pointer; // Pointer to beginning of heap
 uint64_t word_size = 8; // Word Size
-char* small_block_pointer1;
-char* small_block_pointer2;
-char* small_block_pointer3;
+char* small_block_pointer1; // Special pointer for small block sizes
+char* small_block_pointer2; // Special pointer for small block sizes
+char* small_block_pointer3; // Special pointer for small block sizes
 char* segregated_free_list[11]; // Segregated Free List, each index is a pointer to the start of a free list of varying size
 
 // End Variables
@@ -162,13 +162,6 @@ static uint64_t get_prev_alloc(char* pointer) {
 // Sets the previous alloc data of the header and footer
 // Param pointer: pointer to header
 static void set_prev_alloc(char* pointer, int prev_alloc) {
-    set(pointer, create_special_block(get_size(pointer), get_alloc(pointer), prev_alloc));
-    set(pointer, create_special_block(get_size(pointer), get_alloc(pointer), prev_alloc));
-}
-
-// Sets the previous alloc data of the header
-// Param pointerL pointer to header
-static void set_prev_alloc_special(char* pointer, int prev_alloc) {
     set(pointer, create_special_block(get_size(pointer), get_alloc(pointer), prev_alloc));
 }
 
@@ -362,7 +355,7 @@ static void* coalesce(void* pointer) { // Updated but very unsure if this works 
     }
 
     // Sets the prev_alloc bit of next block to 0
-    set_prev_alloc_special(get_header(get_next_block(pointer)), 0);
+    set_prev_alloc(get_header(get_next_block(pointer)), 0);
 
     // Handles special small blocks
     if (size == 16) {
@@ -504,7 +497,7 @@ static void place_block(void* pointer, size_t size) { // Checked, Has Seg_list s
         set(get_header(pointer), create_special_block(size_old, 1, 1));
 
         // Sets the prev alloc bit of next block to 1, allocated
-        set_prev_alloc_special(get_header(get_next_block(pointer)), 1);
+        set_prev_alloc(get_header(get_next_block(pointer)), 1);
     }
 }
 
